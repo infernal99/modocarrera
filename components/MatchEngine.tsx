@@ -926,7 +926,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
   };
 
   const StarBadge = () => (
-      <span className="bg-yellow-500 text-black text-[10px] font-bold px-1.5 rounded-full flex items-center gap-0.5" title="Man of the Match"><Trophy size={10} /></span>
+      <span className="bg-gold text-slate-900 text-[10px] font-bold px-1.5 rounded-full flex items-center gap-0.5" title="Man of the Match"><Trophy size={10} /></span>
   );
 
   return (
@@ -934,9 +934,9 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
       {/* Goal Overlay */}
       {showGoalMessage && goalDetails && (
           <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
-              <div className="bg-black/90 backdrop-blur-md p-10 rounded-3xl border-4 border-yellow-400 shadow-[0_0_50px_rgba(250,204,21,0.5)] transform animate-[ping_0.5s_ease-out_reverse] flex flex-col items-center">
-                  <div className="animate-[bounce_1s_infinite] mb-4"><Trophy size={64} className="text-yellow-400" /></div>
-                  <h1 className="text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-orange-500 to-red-500 tracking-tighter mb-4 drop-shadow-lg">GOAL!</h1>
+              <div className="bg-black/90 backdrop-blur-md p-10 rounded-3xl border-4 border-gold shadow-[0_0_50px_rgba(245,185,66,0.5)] transform animate-[ping_0.5s_ease-out_reverse] flex flex-col items-center">
+                  <div className="animate-[bounce_1s_infinite] mb-4"><Trophy size={64} className="text-gold" /></div>
+                  <h1 className="text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-gold-light via-orange-500 to-red-500 tracking-tighter mb-4 drop-shadow-lg">GOAL!</h1>
                   <div className="text-4xl font-bold text-white mb-2">{goalDetails.scorer}</div>
                   {goalDetails.assist && <div className="text-xl text-slate-300 font-mono flex items-center gap-2"><Footprints size={18} /> Assist: {goalDetails.assist}</div>}
               </div>
@@ -1037,7 +1037,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
               const hasBall = p.id === gameState.current.ball.ownerId;
               return (
               <div key={p.id}
-                  className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-yellow-400/70 shadow-[0_0_12px_rgba(250,204,21,0.6)]' : 'w-8 h-8 shadow-sm'}`}
+                  className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-gold/70 shadow-[0_0_12px_rgba(245,185,66,0.6)]' : 'w-8 h-8 shadow-sm'}`}
                   style={{ backgroundColor: homeTeam.primaryColor, color: getContrastColor(homeTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
                   {p.squadNumber}
               </div>
@@ -1046,7 +1046,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
               const hasBall = p.id === gameState.current.ball.ownerId;
               return (
               <div key={p.id}
-                  className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-yellow-400/70 shadow-[0_0_12px_rgba(250,204,21,0.6)]' : 'w-8 h-8 shadow-sm'}`}
+                  className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-gold/70 shadow-[0_0_12px_rgba(245,185,66,0.6)]' : 'w-8 h-8 shadow-sm'}`}
                   style={{ backgroundColor: awayTeam.primaryColor, color: getContrastColor(awayTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
                   {p.squadNumber}
               </div>
