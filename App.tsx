@@ -211,19 +211,20 @@ const App: React.FC = () => {
               }
               if (t.id === fromTeamId) {
                   const wasStarter = player!.isStarter;
-                  const remainingPlayers = t.players.filter(p => p.id !== playerId);
-                  
+                  let remainingPlayers = t.players.filter(p => p.id !== playerId);
+
                   if (wasStarter) {
                       const bestSub = remainingPlayers
                           .filter(p => !p.isStarter && p.position === player!.position)
-                          .sort((a,b) => b.rating - a.rating)[0];
-                      if (bestSub) bestSub.isStarter = true;
-                      if (!bestSub) {
-                          const anySub = remainingPlayers.filter(p => !p.isStarter).sort((a,b) => b.rating - a.rating)[0];
-                          if(anySub) anySub.isStarter = true;
+                          .sort((a,b) => b.rating - a.rating)[0]
+                          ?? remainingPlayers.filter(p => !p.isStarter).sort((a,b) => b.rating - a.rating)[0];
+                      if (bestSub) {
+                          remainingPlayers = remainingPlayers.map(p =>
+                              p.id === bestSub.id ? { ...p, isStarter: true } : p
+                          );
                       }
                   }
-                  
+
                   return { ...t, players: remainingPlayers, budget: t.budget + amount };
               }
               return t;

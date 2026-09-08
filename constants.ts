@@ -219,7 +219,7 @@ const liverpool = mkT('e3', 'Liverpool', 'LIV', 'Anfield', '#C8102E', '#FFFFFF',
   ['D. Nunez',FW,83,25,65], ['C. Gakpo',FW,83,25,50], ['F. Chiesa',FW,82,26,35], ['C. Jones',MD,80,23,35], ['Quansah',DF,77,21,25], ['Kelleher',GK,79,25,20]
 ]);
 
-const astonVilla = mkT('e4', 'Aston Villa', 'AVL', 'Villa Park', '#670E36', '#95BWE5', 80, 83, 82, true, [
+const astonVilla = mkT('e4', 'Aston Villa', 'AVL', 'Villa Park', '#670E36', '#95BFE5', 80, 83, 82, true, [
   ['E. Martinez',GK,86,32,40], ['M. Cash',DF,79,27,20], ['E. Konsa',DF,81,26,30], ['P. Torres',DF,83,27,45], ['L. Digne',DF,80,31,15],
   ['A. Onana',MD,80,23,45], ['Y. Tielemans',MD,82,27,35], ['J. McGinn',MD,82,29,30],
   ['L. Bailey',FW,82,27,35], ['O. Watkins',FW,85,28,60], ['M. Rogers',FW,78,22,25],

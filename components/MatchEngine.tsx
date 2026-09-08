@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Team, Match, MatchEvent, Player, Position } from '../types';
+import { pickPlayerForGoal, pickAssister } from '../services/seasonService';
 import { Play, FastForward, Pause, Timer, Flag, CircleDot, Trophy, Footprints, MapPin, SkipForward, ArrowLeftRight, X, UserMinus, UserPlus, BarChart2, Activity, TrendingUp } from 'lucide-react';
 
 interface Props {
@@ -722,9 +723,9 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
         currentMin++;
         if (Math.random() < homeProb) {
             simHomeScore++;
-            const scorer = gameState.current.homePlayers.find(p => p.position === Position.FWD) || gameState.current.homePlayers[0];
-            const assister = gameState.current.homePlayers.find(p => p.position === Position.MID);
-            
+            const scorer = pickPlayerForGoal(gameState.current.homePlayers);
+            const assister = pickAssister(gameState.current.homePlayers, scorer.id);
+
             updateStat(scorer.id, 'goals');
             updateStat(scorer.id, 'shots');
             if(assister) updateStat(assister.id, 'assists');
@@ -733,8 +734,8 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
             newEvents.unshift(evt); matchRef.current.events.push(evt);
         } else if (Math.random() < awayProb) {
             simAwayScore++;
-            const scorer = gameState.current.awayPlayers.find(p => p.position === Position.FWD) || gameState.current.awayPlayers[0];
-            const assister = gameState.current.awayPlayers.find(p => p.position === Position.MID);
+            const scorer = pickPlayerForGoal(gameState.current.awayPlayers);
+            const assister = pickAssister(gameState.current.awayPlayers, scorer.id);
 
             updateStat(scorer.id, 'goals');
             updateStat(scorer.id, 'shots');

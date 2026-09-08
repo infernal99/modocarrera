@@ -119,7 +119,7 @@ export const generateSchedule = (allTeams: Team[]): Match[] => {
 
 // --- REALISTIC STATS ENGINE ---
 
-const pickPlayerForGoal = (players: Player[]): Player => {
+export const pickPlayerForGoal = (players: Player[]): Player => {
   const candidates = players.filter(p => p.position !== Position.GK);
   const weightedList: Player[] = [];
   
@@ -149,7 +149,7 @@ const pickPlayerForGoal = (players: Player[]): Player => {
   return weightedList[Math.floor(Math.random() * weightedList.length)] || players[0];
 };
 
-const pickAssister = (players: Player[], scorerId: string): Player | undefined => {
+export const pickAssister = (players: Player[], scorerId: string): Player | undefined => {
   // 40% of goals are unassisted (solo run, rebound, penalty, mistake)
   if (Math.random() < 0.40) return undefined; 
   
