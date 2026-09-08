@@ -11,11 +11,11 @@ interface ModalProps {
 /** Shared modal shell: backdrop + centered glass panel. Content (header/body/footer) is left to the caller. */
 export const Modal: React.FC<ModalProps> = ({ onClose, children, maxWidth = 'max-w-lg', className = '' }) => (
   <div
-    className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+    className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/85 animate-in fade-in duration-200"
     onClick={onClose}
   >
     <div
-      className={`glass-panel bg-slate-900/95 w-full ${maxWidth} rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200 ${className}`}
+      className={`bg-slate-900 border border-white/10 w-full ${maxWidth} rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200 ${className}`}
       onClick={(e) => e.stopPropagation()}
     >
       {children}
