@@ -95,11 +95,19 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
     possessionTeam: 'home' as 'home' | 'away',
     minute: 0,
     timeAccumulator: 0,
+    decisionAccumulator: 0,
     resetTimer: 0,
     hasCalculatedStats: false
   });
 
+  // How many "does the ball carrier do something" decisions happen per simulated
+  // game-minute. Kept independent of the render frame rate (see animate()) so
+  // shot/pass volume — and therefore the final scoreline — reflects team quality
+  // instead of how many animation frames a device happens to render.
+  const DECISIONS_PER_MINUTE = 2.2;
+
   const requestRef = useRef<number>(0);
+  const lastFrameTimeRef = useRef<number | null>(null);
   const matchRef = useRef<Match>({ ...match, events: [], homeScore: 0, awayScore: 0 });
   const eventListRef = useRef<HTMLDivElement>(null);
 
@@ -323,35 +331,55 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
 
 
   // --- Game Loop ---
-  const animate = () => {
+  const animate = (now: number) => {
     const state = gameState.current;
-    
+
+    // Real elapsed time since the last frame. Using the rAF timestamp (instead of
+    // assuming a fixed 16.6ms/frame) keeps match pacing and decision frequency
+    // consistent regardless of the device's actual refresh rate or hiccups.
+    const last = lastFrameTimeRef.current ?? now;
+    const dt = Math.min(now - last, 100); // clamp so a backgrounded tab can't fast-forward
+    lastFrameTimeRef.current = now;
+
     if (state.phase === 'PLAY') {
       // EXACT TIMING CALCULATION
       // Normal: 2 minutes = 120,000ms total. 120,000 / 90 mins = 1333.33ms per game minute.
       // Fast: 1 minute = 60,000ms total. 60,000 / 90 mins = 666.66ms per game minute.
       const msPerGameMinute = gameSpeedMultiplier === 2 ? 666.66 : 1333.33;
-      
-      state.timeAccumulator += 16.6; 
+
+      state.timeAccumulator += dt;
 
       if (state.timeAccumulator >= msPerGameMinute) {
          state.timeAccumulator -= msPerGameMinute; // Preserve remainder for precision
          state.minute += 1;
          setMinute(state.minute);
-         
+
          if (state.minute >= 90) {
            setIsPlaying(false);
            setLastAction("FULL TIME");
            calculateFinalStats();
-           return; 
+           return;
          }
       }
-      
+
+      // The ball carrier only "decides" (shoot/pass/dribble) a bounded number of
+      // times per simulated minute, not once per rendered frame. This is what
+      // keeps shot counts and final scorelines realistic and tied to team
+      // strength instead of to how fast the browser can render.
+      const msPerDecision = msPerGameMinute / DECISIONS_PER_MINUTE;
+      state.decisionAccumulator += dt;
+      let decisionGuard = 0;
+      while (state.decisionAccumulator >= msPerDecision && decisionGuard < 5) {
+          state.decisionAccumulator -= msPerDecision;
+          resolveBallCarrierDecision(state);
+          decisionGuard++;
+      }
+
       // Update Live Ratings during play
       updateLiveStats();
     }
 
-    updatePhysics();
+    updatePhysics(dt);
 
     setBall({ x: state.ball.x, y: state.ball.y });
     setHomePlayers([...state.homePlayers]);
@@ -364,6 +392,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
 
   useEffect(() => {
     if (isPlaying) {
+      lastFrameTimeRef.current = null;
       requestRef.current = requestAnimationFrame(animate);
     } else {
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
@@ -374,9 +403,9 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
   }, [isPlaying, gameSpeedMultiplier]);
 
 
-  const updatePhysics = () => {
+  const updatePhysics = (dt: number) => {
     const state = gameState.current;
-    
+
     if (state.phase === 'GOAL_CELEBRATION') {
         state.resetTimer += 1;
         [...state.homePlayers, ...state.awayPlayers].forEach(p => {
@@ -431,14 +460,23 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
         const owner = [...state.homePlayers, ...state.awayPlayers].find(p => p.id === state.ball.ownerId);
         if (owner) {
             state.ball.x = owner.x; state.ball.y = owner.y;
-            processPlayerDecision(owner, state);
         } else {
             assignNearestPlayerToBall(state);
         }
     } else {
         assignNearestPlayerToBall(state);
     }
-    movePlayers(state);
+    movePlayers(state, dt);
+  };
+
+  // Called on a fixed cadence (see DECISIONS_PER_MINUTE in animate()), not once
+  // per rendered frame, so the ball carrier's chance to shoot/pass/dribble stays
+  // bounded and meaningful regardless of device frame rate.
+  const resolveBallCarrierDecision = (state: any) => {
+      if (!state.ball.ownerId || state.ball.isMoving) return;
+      const owner = [...state.homePlayers, ...state.awayPlayers].find((p: PlayerEntity) => p.id === state.ball.ownerId);
+      if (!owner) return;
+      processPlayerDecision(owner, state);
   };
 
   const assignNearestPlayerToBall = (state: any) => {
@@ -470,43 +508,60 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
     const isHome = state.homePlayers.some((p: PlayerEntity) => p.id === player.id);
     const attackDir = isHome ? 1 : -1;
     const distToGoal = Math.abs((isHome ? 100 : 0) - player.x);
+    const myTeam = isHome ? homeTeam : awayTeam;
+    const oppTeam = isHome ? awayTeam : homeTeam;
 
-    // Dribble Stat (simplified)
-    if (Math.random() < 0.01) updateStat(player.id, 'dribbles');
+    // Dribble flourish stat (cosmetic flavor for the stats sheet)
+    if (Math.random() < 0.12) updateStat(player.id, 'dribbles');
 
-    const shootRange = player.rating > 85 ? 28 : 22;
-    if (distToGoal < shootRange && Math.random() < 0.02) { 
-       handleShoot(player, isHome, state);
-       return;
+    // These probabilities are per-decision (a handful of times per simulated
+    // minute — see DECISIONS_PER_MINUTE), not per rendered frame, so they can be
+    // tuned directly against how many shots/goals a real match should have.
+    const shootRange = player.rating > 85 ? 30 : 24;
+    if (distToGoal < shootRange) {
+        const shootWillingness = Math.min(0.6, 0.22 + Math.max(0, player.rating - 72) * 0.012);
+        if (Math.random() < shootWillingness) {
+            handleShoot(player, isHome, state);
+            return;
+        }
     }
 
     const teammates = isHome ? state.homePlayers : state.awayPlayers;
     const forwardTeammates = teammates.filter((t: PlayerEntity) => t.id !== player.id && (isHome ? t.x > player.x : t.x < player.x));
-    const passChance = player.rating > 80 ? 0.02 : 0.01;
+    const passChance = 0.55 + Math.max(0, (player.stats?.pas ?? 70) - 70) * 0.004;
 
     if (forwardTeammates.length > 0 && Math.random() < passChance) {
        const receiver = forwardTeammates[Math.floor(Math.random() * forwardTeammates.length)];
-       state.lastPossessorId = player.id; 
+       state.lastPossessorId = player.id;
        state.ball.ownerId = receiver.id;
        state.ball.isMoving = true;
        state.ball.targetX = receiver.x;
        state.ball.targetY = receiver.y;
        setLastAction(`${player.name} passes to ${receiver.name}`);
-       
+
        updateStat(player.id, 'passesAttempted');
        updateStat(player.id, 'passesCompleted'); // Assume success for visual flow, interception handles failure stats implicitly by not rewarding
        return;
     }
 
-    player.x += 0.15 * attackDir;
-    player.y += (Math.random() - 0.5) * 0.5;
+    // Carry the ball forward a step (this only happens a couple of times a
+    // minute now, so the step is bigger than the old per-frame nudge).
+    player.x += 3 * attackDir;
+    player.y += (Math.random() - 0.5) * 6;
     player.y = Math.max(5, Math.min(95, player.y));
-    player.x = Math.max(2, Math.min(98, player.x));
-    
-    let dropChance = 0.008 - ((player.rating - 60) * 0.0001); 
-    if (isHome) dropChance *= 0.85; 
+    player.x = Math.max(3, Math.min(97, player.x));
 
-    if (Math.random() < Math.max(0.002, dropChance)) {
+    // The chance of losing the ball while dribbling scales with the gap between
+    // this player's own quality and the OPPONENT's defensive strength — a weak
+    // side trying to carry the ball past a strong defense should cough it up
+    // far more often than a strong side dribbling past a weak one. This is the
+    // main lever that makes match difficulty actually reflect team strength.
+    const pressure = (oppTeam.strengthDefense - myTeam.strengthAttack) * 0.006;
+    let dropChance = 0.16 + pressure - ((player.rating - 60) * 0.0018);
+    if (isHome) dropChance *= 0.92; // small home comfort
+    dropChance = Math.max(0.04, Math.min(0.55, dropChance));
+
+    if (Math.random() < dropChance) {
        state.ball.ownerId = null; state.lastPossessorId = null;
        state.possessionTeam = isHome ? 'away' : 'home';
        setLastAction("Possession lost!");
@@ -523,14 +578,22 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
      
      const gkRating = opponentGk ? opponentGk.rating : 75;
      const shooterRating = player.rating;
+     const myTeam = isHome ? homeTeam : awayTeam;
+     const oppTeam = isHome ? awayTeam : homeTeam;
 
-     let goalChance = 0.3 + ((shooterRating - gkRating) * 0.015);
-     if (isHome) goalChance *= 1.1;
-     goalChance = Math.max(0.05, Math.min(0.85, goalChance));
-     
+     // Individual shooter-vs-keeper duel, plus a team-strength term so the
+     // overall quality gap (not just this one matchup) shapes the scoreline —
+     // a big favorite should convert its chances far more often than a huge
+     // underdog getting a rare sniff at goal.
+     let goalChance = 0.26
+        + ((shooterRating - gkRating) * 0.011)
+        + ((myTeam.strengthAttack - oppTeam.strengthDefense) * 0.0035);
+     if (isHome) goalChance *= 1.08;
+     goalChance = Math.max(0.05, Math.min(0.75, goalChance));
+
      const roll = Math.random();
      const isGoal = roll < goalChance;
-     const isSave = !isGoal && roll < (goalChance + 0.5); 
+     const isSave = !isGoal && roll < (goalChance + 0.5);
 
      state.ball.ownerId = null; state.ball.isMoving = true;
      state.ball.targetX = isHome ? 102 : -2; state.ball.targetY = 45 + Math.random() * 10;
@@ -575,8 +638,8 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
      }
   };
 
-  const movePlayers = (state: any) => {
-    const ballX = state.ball.x; 
+  const movePlayers = (state: any, dt: number) => {
+    const ballX = state.ball.x;
     const time = Date.now();
 
     // 1. Calculate Offside Lines (2nd closest opponent to goal line)
@@ -652,23 +715,50 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
           // Move Y slightly to follow ball
           targetY = 50 + (state.ball.y - 50) * 0.3;
       } else {
-          // Noise / Breath
-          const uniqueTicker = (time / 2000) + p.noiseOffset;
-          targetX += Math.sin(uniqueTicker) * 2; 
-          targetY += Math.cos(uniqueTicker * 1.5) * 3;
+          // Subtle idle sway so players don't look frozen — slow and gentle
+          // rather than the jittery, high-frequency wobble this had before.
+          const uniqueTicker = (time / 3200) + p.noiseOffset;
+          targetX += Math.sin(uniqueTicker) * 1;
+          targetY += Math.cos(uniqueTicker * 0.8) * 1.5;
       }
 
-      // Hard Clamping
-      targetX = Math.max(1, Math.min(99, targetX)); 
-      targetY = Math.max(1, Math.min(99, targetY));
-      
-      const speed = p.position === Position.GK ? 0.02 : 0.025; // Slightly faster movement to maintain shape
-      p.x += (targetX - p.x) * speed; 
-      p.y += (targetY - p.y) * speed;
+      // Hard Clamping — kept a bit inside the pitch markings so tokens never
+      // visually clip the boundary lines drawn around the field.
+      targetX = Math.max(3, Math.min(97, targetX));
+      targetY = Math.max(4, Math.min(96, targetY));
+
+      // Frame-rate independent easing: convert the old "move X% of the gap
+      // per frame" feel into a per-second rate so movement looks identical
+      // at 30fps, 60fps or 144fps instead of speeding up/slowing down with
+      // the device's refresh rate.
+      const ratePerSecond = p.position === Position.GK ? 1.1 : 1.4;
+      const factor = 1 - Math.exp(-ratePerSecond * (dt / 1000));
+      p.x += (targetX - p.x) * factor;
+      p.y += (targetY - p.y) * factor;
     };
 
     state.homePlayers.forEach((p: PlayerEntity) => updateEntity(p, 'home'));
     state.awayPlayers.forEach((p: PlayerEntity) => updateEntity(p, 'away'));
+
+    // Gentle separation pass so teammates never render stacked on top of each
+    // other — two independent player-movement rules can otherwise converge on
+    // nearly the same spot, which read as a visual glitch.
+    const allEntities = [...state.homePlayers, ...state.awayPlayers];
+    const minDist = 3.2;
+    for (let i = 0; i < allEntities.length; i++) {
+        for (let j = i + 1; j < allEntities.length; j++) {
+            const a = allEntities[i], b = allEntities[j];
+            if (a.id === state.ball.ownerId || b.id === state.ball.ownerId) continue;
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 0 && dist < minDist) {
+                const push = (minDist - dist) / 2;
+                const nx = dx / dist, ny = dy / dist;
+                a.x -= nx * push; a.y -= ny * push;
+                b.x += nx * push; b.y += ny * push;
+            }
+        }
+    }
   };
 
   const handleSkipToResult = () => {
@@ -916,7 +1006,9 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
       <div className="flex-1 flex gap-4 min-h-0 relative z-10 overflow-hidden">
           
           {/* Pitch Container (3/4 Width) */}
-          <div className="flex-[3] relative w-full bg-green-700 rounded-lg overflow-hidden border-4 border-slate-800 shadow-inner group select-none h-full">
+          <div className="flex-[3] relative w-full bg-gradient-to-b from-green-700 to-green-800 rounded-lg overflow-hidden border-4 border-slate-800 shadow-inner group select-none h-full">
+            {/* Mown-grass stripes, matching the tactics pitch for a consistent look */}
+            <div className="absolute inset-0 opacity-20 bg-[linear-gradient(0deg,rgba(0,0,0,0.15)_50%,transparent_50%)] bg-[length:100%_8%] pointer-events-none"></div>
             <div className="absolute inset-0 border-2 border-white/30 m-4 rounded pointer-events-none"></div>
             <div className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/30 transform -translate-x-1/2 pointer-events-none"></div>
             <div className="absolute top-1/2 left-1/2 w-32 h-32 border-2 border-white/30 rounded-full transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
@@ -927,19 +1019,25 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
             <div className="absolute top-1/2 left-0 w-2 h-16 bg-white/50 transform -translate-y-1/2 pointer-events-none"></div>
             <div className="absolute top-1/2 right-0 w-2 h-16 bg-white/50 transform -translate-y-1/2 pointer-events-none"></div>
 
-            {homePlayers.map((p) => (
-            <div key={p.id} className="absolute w-8 h-8 rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold shadow-sm z-10 will-change-transform"
-                style={{ backgroundColor: homeTeam.primaryColor, color: getContrastYIQ(homeTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)', }}>
-                {p.squadNumber}
-            </div>
-            ))}
-            {awayPlayers.map((p) => (
-            <div key={p.id} className="absolute w-8 h-8 rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold shadow-sm z-10 will-change-transform"
-                style={{ backgroundColor: awayTeam.primaryColor, color: getContrastYIQ(awayTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
-                {p.squadNumber}
-            </div>
-            ))}
-            <div className="absolute w-3 h-3 bg-white rounded-full border border-black shadow-lg z-20 will-change-transform" style={{ left: `${ball.x}%`, top: `${ball.y}%`, transform: 'translate(-50%, -50%)' }}></div>
+            {homePlayers.map((p) => {
+              const hasBall = p.id === gameState.current.ball.ownerId;
+              return (
+              <div key={p.id}
+                  className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-yellow-400/70 shadow-[0_0_12px_rgba(250,204,21,0.6)]' : 'w-8 h-8 shadow-sm'}`}
+                  style={{ backgroundColor: homeTeam.primaryColor, color: getContrastYIQ(homeTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
+                  {p.squadNumber}
+              </div>
+            )})}
+            {awayPlayers.map((p) => {
+              const hasBall = p.id === gameState.current.ball.ownerId;
+              return (
+              <div key={p.id}
+                  className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-yellow-400/70 shadow-[0_0_12px_rgba(250,204,21,0.6)]' : 'w-8 h-8 shadow-sm'}`}
+                  style={{ backgroundColor: awayTeam.primaryColor, color: getContrastYIQ(awayTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
+                  {p.squadNumber}
+              </div>
+            )})}
+            <div className="absolute w-3.5 h-3.5 rounded-full border border-black/60 shadow-lg z-20 will-change-transform" style={{ left: `${ball.x}%`, top: `${ball.y}%`, transform: 'translate(-50%, -50%)', background: 'radial-gradient(circle at 35% 30%, #ffffff, #cbd5e1 70%)' }}></div>
             <div className="absolute bottom-4 left-0 right-0 text-center"><span className="bg-black/70 text-white px-4 py-1 rounded-full text-sm backdrop-blur-md">{lastAction}</span></div>
           </div>
 
