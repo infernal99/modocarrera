@@ -11,8 +11,11 @@ const paddingMap: Record<NonNullable<CardProps['padding']>, string> = {
   lg: 'p-6 md:p-8',
 };
 
-export const Card: React.FC<CardProps> = ({ padding = 'md', className = '', children, ...rest }) => (
-  <div className={`glass-panel rounded-2xl shadow-xl ${paddingMap[padding]} ${className}`} {...rest}>
-    {children}
-  </div>
+export const Card = React.forwardRef<HTMLDivElement, CardProps>(
+  ({ padding = 'md', className = '', children, ...rest }, ref) => (
+    <div ref={ref} className={`glass-panel rounded-2xl shadow-xl ${paddingMap[padding]} ${className}`} {...rest}>
+      {children}
+    </div>
+  )
 );
+Card.displayName = 'Card';

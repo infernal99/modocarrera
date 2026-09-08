@@ -1,8 +1,10 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Team, Match, MatchEvent, Player, Position } from '../types';
+import { Team, Match, MatchEvent, Player, Position, CompetitionType } from '../types';
 import { pickPlayerForGoal, pickAssister } from '../services/seasonService';
-import { Play, FastForward, Pause, Timer, Flag, CircleDot, Trophy, Footprints, MapPin, SkipForward, ArrowLeftRight, X, UserMinus, UserPlus, BarChart2, Activity, TrendingUp } from 'lucide-react';
+import { Play, FastForward, Pause, Timer, Flag, CircleDot, Trophy, Footprints, MapPin, SkipForward, ArrowLeftRight, UserMinus, UserPlus, BarChart2, Activity, TrendingUp, Repeat2 } from 'lucide-react';
+import { Card, Badge, Button, Modal, ModalCloseButton, PlayerAvatar, TeamCrest, TableContainer, TableHead, TableBody } from './ui';
+import { getContrastColor } from '../utils/colors';
 
 interface Props {
   match: Match;
@@ -40,15 +42,6 @@ interface PlayerMatchStats extends LivePlayerStats {
     isStarter: boolean;
 }
 
-const getContrastYIQ = (hexcolor: string) => {
-  const hex = hexcolor.replace('#', '');
-  const r = parseInt(hex.substring(0, 2), 16);
-  const g = parseInt(hex.substring(2, 4), 16);
-  const b = parseInt(hex.substring(4, 6), 16);
-  const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-  return yiq >= 128 ? '#000000' : '#ffffff';
-};
-
 export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatchComplete }) => {
   // Game State
   const [minute, setMinute] = useState(0);
@@ -70,6 +63,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
 
   // Real-time Ratings State
   const [topPerformers, setTopPerformers] = useState<PlayerMatchStats[]>([]);
+  const [possession, setPossession] = useState(50); // home team's share, 0-100
 
   const [homeScore, setHomeScore] = useState(0);
   const [awayScore, setAwayScore] = useState(0);
@@ -97,7 +91,9 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
     timeAccumulator: 0,
     decisionAccumulator: 0,
     resetTimer: 0,
-    hasCalculatedStats: false
+    hasCalculatedStats: false,
+    homeTouches: 0,
+    awayTouches: 0
   });
 
   // How many "does the ball carrier do something" decisions happen per simulated
@@ -325,6 +321,12 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
           allActive.sort((a,b) => parseFloat(b.rating) - parseFloat(a.rating));
           
           setTopPerformers(allActive.slice(0, 5));
+
+          const totalTouches = gameState.current.homeTouches + gameState.current.awayTouches;
+          if (totalTouches > 0) {
+              setPossession(Math.round((gameState.current.homeTouches / totalTouches) * 100));
+          }
+
           lastRatingUpdateRef.current = now;
       }
   };
@@ -474,8 +476,10 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
   // bounded and meaningful regardless of device frame rate.
   const resolveBallCarrierDecision = (state: any) => {
       if (!state.ball.ownerId || state.ball.isMoving) return;
-      const owner = [...state.homePlayers, ...state.awayPlayers].find((p: PlayerEntity) => p.id === state.ball.ownerId);
+      const isHome = state.homePlayers.some((p: PlayerEntity) => p.id === state.ball.ownerId);
+      const owner = (isHome ? state.homePlayers : state.awayPlayers).find((p: PlayerEntity) => p.id === state.ball.ownerId);
       if (!owner) return;
+      if (isHome) state.homeTouches += 1; else state.awayTouches += 1;
       processPlayerDecision(owner, state);
   };
 
@@ -860,45 +864,44 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
   const renderStatsModal = () => {
       if (!finalPlayerStats) return null;
       const stats = statsTab === 'home' ? finalPlayerStats.home : finalPlayerStats.away;
-      const team = statsTab === 'home' ? homeTeam : awayTeam;
+      const totalShots = (statsTab === 'home' ? finalPlayerStats.home : finalPlayerStats.away).reduce((sum, s) => sum + s.shots, 0);
 
       return (
-          <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-slate-800 border border-slate-600 rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90%]">
-                  <div className="p-4 border-b border-slate-700 flex justify-between items-center bg-slate-900">
+          <Modal onClose={() => setShowStatsModal(false)} maxWidth="max-w-4xl" className="max-h-[90%]">
+                  <div className="p-4 border-b border-white/10 flex justify-between items-center bg-black/20">
                       <div className="flex items-center gap-4">
                           <h3 className="text-xl font-bold text-white flex items-center gap-2">
                               <BarChart2 className="text-emerald-400" /> Match Stats
                           </h3>
-                          <div className="flex bg-slate-800 rounded-lg p-1">
-                              <button onClick={() => setStatsTab('home')} className={`px-3 py-1 text-xs font-bold rounded ${statsTab === 'home' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>{homeTeam.shortName}</button>
-                              <button onClick={() => setStatsTab('away')} className={`px-3 py-1 text-xs font-bold rounded ${statsTab === 'away' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>{awayTeam.shortName}</button>
+                          <div className="flex bg-black/30 rounded-lg p-1">
+                              <button onClick={() => setStatsTab('home')} className={`px-3 py-1 text-xs font-bold rounded-md ${statsTab === 'home' ? 'bg-brand text-white' : 'text-slate-400'}`}>{homeTeam.shortName}</button>
+                              <button onClick={() => setStatsTab('away')} className={`px-3 py-1 text-xs font-bold rounded-md ${statsTab === 'away' ? 'bg-brand text-white' : 'text-slate-400'}`}>{awayTeam.shortName}</button>
                           </div>
                       </div>
-                      <button onClick={() => setShowStatsModal(false)} className="text-slate-400 hover:text-white"><X /></button>
+                      <ModalCloseButton onClose={() => setShowStatsModal(false)} />
                   </div>
-                  
+
+                  <div className="px-4 py-3 border-b border-white/10 flex gap-6 text-xs">
+                      <div><span className="text-slate-500 uppercase">Possession </span><span className="font-bold text-white">{statsTab === 'home' ? possession : 100 - possession}%</span></div>
+                      <div><span className="text-slate-500 uppercase">Shots </span><span className="font-bold text-white">{totalShots}</span></div>
+                  </div>
+
                   <div className="flex-1 overflow-y-auto">
-                      <table className="w-full text-left text-sm text-slate-300">
-                          <thead className="bg-slate-700/50 text-slate-400 uppercase text-xs sticky top-0">
-                              <tr>
-                                  <th className="px-4 py-3">Player</th>
-                                  <th className="px-2 py-3 text-center">Pos</th>
-                                  <th className="px-2 py-3 text-center" title="Goals">G</th>
-                                  <th className="px-2 py-3 text-center" title="Assists">A</th>
-                                  <th className="px-2 py-3 text-center" title="Shots">Sh</th>
-                                  <th className="px-2 py-3 text-center" title="Passes (Completed/Attempted)">Pas</th>
-                                  <th className="px-2 py-3 text-center" title="Tackles/Recoveries">Rec</th>
-                                  <th className="px-2 py-3 text-center" title="Dribbles">Drb</th>
-                                  <th className="px-4 py-3 text-right">Rating</th>
-                              </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-700">
+                      <TableContainer>
+                          <TableHead columns={[
+                              { label: 'Player' }, { label: 'Pos', align: 'center' },
+                              { label: 'G', align: 'center' }, { label: 'A', align: 'center' }, { label: 'Sh', align: 'center' },
+                              { label: 'Pas', align: 'center' }, { label: 'Rec', align: 'center' }, { label: 'Drb', align: 'center' },
+                              { label: 'Rating', align: 'right' },
+                          ]} />
+                          <TableBody>
                               {stats.map(s => (
-                                  <tr key={s.id} className="hover:bg-slate-700/30">
-                                      <td className="px-4 py-2 font-medium text-white flex items-center gap-2">
+                                  <tr key={s.id} className="hover:bg-white/5">
+                                      <td className="px-4 py-2 font-medium text-white">
+                                        <div className="flex items-center gap-2">
                                           {s.name}
                                           {s.isMotm && <StarBadge />}
+                                        </div>
                                       </td>
                                       <td className="px-2 py-2 text-center text-xs opacity-70">{s.position}</td>
                                       <td className={`px-2 py-2 text-center font-bold ${s.goals > 0 ? 'text-emerald-400' : 'text-slate-600'}`}>{s.goals}</td>
@@ -911,17 +914,14 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
                                       <td className="px-2 py-2 text-center text-slate-400">{s.tackles}</td>
                                       <td className="px-2 py-2 text-center text-slate-400">{s.dribbles}</td>
                                       <td className="px-4 py-2 text-right">
-                                          <span className={`px-2 py-1 rounded font-bold text-xs ${parseFloat(s.rating) >= 8.0 ? 'bg-emerald-500/20 text-emerald-400' : parseFloat(s.rating) >= 6.0 ? 'bg-indigo-500/20 text-indigo-400' : 'bg-red-500/20 text-red-400'}`}>
-                                              {s.rating}
-                                          </span>
+                                          <Badge variant={parseFloat(s.rating) >= 8.0 ? 'success' : parseFloat(s.rating) >= 6.0 ? 'info' : 'danger'}>{s.rating}</Badge>
                                       </td>
                                   </tr>
                               ))}
-                          </tbody>
-                      </table>
+                          </TableBody>
+                      </TableContainer>
                   </div>
-              </div>
-          </div>
+          </Modal>
       );
   };
 
@@ -945,70 +945,84 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
 
       {/* Subs Modal */}
       {showSubsModal && (
-          <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="bg-slate-800 border border-slate-600 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90%]">
-                  <div className="p-4 border-b border-slate-700 flex justify-between items-center bg-slate-900">
-                      <h3 className="text-xl font-bold text-white flex items-center gap-2"><ArrowLeftRight className="text-indigo-400" /> Tactics & Substitutions</h3>
-                      <button onClick={() => setShowSubsModal(false)} className="text-slate-400 hover:text-white"><X /></button>
+          <Modal onClose={() => setShowSubsModal(false)} maxWidth="max-w-2xl" className="max-h-[90%]">
+                  <div className="p-4 border-b border-white/10 flex justify-between items-center bg-black/20">
+                      <h3 className="text-xl font-bold text-white flex items-center gap-2"><ArrowLeftRight className="text-brand-light" /> Tactics & Substitutions</h3>
+                      <ModalCloseButton onClose={() => setShowSubsModal(false)} />
                   </div>
                   <div className="p-4 flex-1 overflow-y-auto grid grid-cols-2 gap-6">
                       <div className="space-y-2">
                           <h4 className="text-sm font-bold text-emerald-400 uppercase mb-2 flex justify-between">On Pitch <span>Select Out</span></h4>
                           {homePlayers.map(p => (
-                              <button key={p.id} onClick={() => setSelectedFieldPlayer(p.id)} className={`w-full text-left p-2 rounded flex justify-between items-center ${selectedFieldPlayer === p.id ? 'bg-red-900/50 border border-red-500' : 'bg-slate-700/50 hover:bg-slate-700 border border-transparent'}`}>
+                              <button key={p.id} onClick={() => setSelectedFieldPlayer(p.id)} className={`w-full text-left p-2 rounded-lg flex justify-between items-center ${selectedFieldPlayer === p.id ? 'bg-red-900/50 border border-red-500' : 'bg-white/[0.03] hover:bg-white/[0.06] border border-transparent'}`}>
                                   <div><div className="font-bold text-white text-sm">{p.name}</div><div className="text-xs text-slate-400">{p.position} • {p.rating}</div></div>
                                   {selectedFieldPlayer === p.id && <UserMinus size={16} className="text-red-400" />}
                               </button>
                           ))}
                       </div>
                       <div className="space-y-2">
-                          <h4 className="text-sm font-bold text-indigo-400 uppercase mb-2 flex justify-between">Bench <span>Select In</span></h4>
+                          <h4 className="text-sm font-bold text-brand-light uppercase mb-2 flex justify-between">Bench <span>Select In</span></h4>
                           {benchPlayers.length === 0 && <div className="text-slate-500 text-sm">No subs available</div>}
                           {benchPlayers.map(p => (
-                              <button key={p.id} onClick={() => setSelectedBenchPlayer(p.id)} className={`w-full text-left p-2 rounded flex justify-between items-center ${selectedBenchPlayer === p.id ? 'bg-green-900/50 border border-green-500' : 'bg-slate-700/50 hover:bg-slate-700 border border-transparent'}`}>
+                              <button key={p.id} onClick={() => setSelectedBenchPlayer(p.id)} className={`w-full text-left p-2 rounded-lg flex justify-between items-center ${selectedBenchPlayer === p.id ? 'bg-emerald-900/50 border border-emerald-500' : 'bg-white/[0.03] hover:bg-white/[0.06] border border-transparent'}`}>
                                   <div><div className="font-bold text-white text-sm">{p.name}</div><div className="text-xs text-slate-400">{p.position} • {p.rating}</div></div>
-                                  {selectedBenchPlayer === p.id && <UserPlus size={16} className="text-green-400" />}
+                                  {selectedBenchPlayer === p.id && <UserPlus size={16} className="text-emerald-400" />}
                               </button>
                           ))}
                       </div>
                   </div>
-                  <div className="p-4 border-t border-slate-700 bg-slate-900 flex justify-between items-center">
+                  <div className="p-4 border-t border-white/10 bg-black/20 flex justify-between items-center">
                       <div className="text-slate-400 text-sm">Subs Used: <span className="text-white font-bold">{subsUsed} / 5</span></div>
-                      <button onClick={performSubstitution} disabled={!selectedFieldPlayer || !selectedBenchPlayer || subsUsed >= 5} className="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-lg transition-colors flex items-center gap-2"><ArrowLeftRight size={18} /> Confirm Substitution</button>
+                      <Button variant="primary" onClick={performSubstitution} disabled={!selectedFieldPlayer || !selectedBenchPlayer || subsUsed >= 5}><ArrowLeftRight size={18} /> Confirm Substitution</Button>
                   </div>
-              </div>
-          </div>
+          </Modal>
       )}
 
       {/* Stats Modal */}
       {showStatsModal && renderStatsModal()}
 
       {/* Top Bar */}
-      <div className="bg-slate-900 rounded-xl p-3 border border-slate-800 shadow-xl flex flex-col items-center shrink-0 z-30 relative">
-        <div className="text-slate-400 text-xs uppercase font-bold tracking-widest mb-1 flex items-center gap-1"><MapPin size={10} /> {homeTeam.stadium}</div>
+      <Card padding="sm" className="flex flex-col items-center shrink-0 z-30 relative">
+        <div className="flex items-center gap-2 mb-2">
+            <div className="text-slate-400 text-xs uppercase font-bold tracking-widest flex items-center gap-1"><MapPin size={10} /> {homeTeam.stadium}</div>
+            {match.competition === CompetitionType.CHAMPIONS_LEAGUE && <Badge variant="info">Champions League</Badge>}
+        </div>
         <div className="flex justify-between items-center w-full">
-            <div className="flex-1 flex items-center gap-4">
-            <div className="text-2xl font-bold text-white">{homeTeam.shortName}</div>
-            <div className="flex gap-1"><div className="w-3 h-3 rounded-full" style={{background: homeTeam.primaryColor}}></div><div className="w-3 h-3 rounded-full" style={{background: homeTeam.secondaryColor}}></div></div>
+            <div className="flex-1 flex items-center gap-3">
+              <TeamCrest name={homeTeam.name} shortName={homeTeam.shortName} primaryColor={homeTeam.primaryColor} secondaryColor={homeTeam.secondaryColor} size="md" />
+              <div className="text-lg md:text-2xl font-bold text-white">{homeTeam.shortName}</div>
             </div>
-            <div className="px-4 text-center">
-            <div className="text-3xl font-mono font-bold text-white bg-black/40 px-6 py-1 rounded-lg border border-slate-700 inline-block">{homeScore} - {awayScore}</div>
-            <div className="text-emerald-400 font-mono mt-1 text-xs flex items-center justify-center gap-1"><Timer size={12} /> {minute}'</div>
+            <div className="px-4 text-center shrink-0">
+              <div className="text-3xl font-mono font-bold text-white bg-black/40 px-6 py-1 rounded-lg border border-white/10 inline-block">{homeScore} - {awayScore}</div>
+              <div className="text-emerald-400 font-mono mt-1 text-xs flex items-center justify-center gap-1"><Timer size={12} /> {minute}'</div>
             </div>
-            <div className="flex-1 flex items-center justify-end gap-4">
-            <div className="flex gap-1"><div className="w-3 h-3 rounded-full" style={{background: awayTeam.primaryColor}}></div><div className="w-3 h-3 rounded-full" style={{background: awayTeam.secondaryColor}}></div></div>
-            <div className="text-2xl font-bold text-white">{awayTeam.shortName}</div>
+            <div className="flex-1 flex items-center justify-end gap-3">
+              <div className="text-lg md:text-2xl font-bold text-white">{awayTeam.shortName}</div>
+              <TeamCrest name={awayTeam.name} shortName={awayTeam.shortName} primaryColor={awayTeam.primaryColor} secondaryColor={awayTeam.secondaryColor} size="md" />
             </div>
         </div>
-      </div>
+
+        {/* Possession / Momentum Bar */}
+        <div className="w-full mt-3">
+            <div className="flex justify-between text-[10px] font-bold uppercase tracking-wide mb-1">
+                <span style={{ color: homeTeam.primaryColor }}>{possession}%</span>
+                <span className="text-slate-500 flex items-center gap-1"><Repeat2 size={10} /> Possession</span>
+                <span style={{ color: awayTeam.primaryColor }}>{100 - possession}%</span>
+            </div>
+            <div className="w-full h-1.5 rounded-full overflow-hidden bg-slate-800 flex">
+                <div className="h-full transition-all duration-700 ease-out" style={{ width: `${possession}%`, backgroundColor: homeTeam.primaryColor }}></div>
+                <div className="h-full transition-all duration-700 ease-out flex-1" style={{ backgroundColor: awayTeam.primaryColor }}></div>
+            </div>
+        </div>
+      </Card>
 
       {/* MAIN CONTENT SPLIT: Pitch & Stats Sidebar */}
       <div className="flex-1 flex gap-4 min-h-0 relative z-10 overflow-hidden">
           
           {/* Pitch Container (3/4 Width) */}
-          <div className="flex-[3] relative w-full bg-gradient-to-b from-green-700 to-green-800 rounded-lg overflow-hidden border-4 border-slate-800 shadow-inner group select-none h-full">
+          <div className="flex-[3] relative w-full bg-gradient-to-b from-pitch-light to-pitch-dark rounded-lg overflow-hidden border-4 border-slate-950 shadow-inner group select-none h-full">
             {/* Mown-grass stripes, matching the tactics pitch for a consistent look */}
-            <div className="absolute inset-0 opacity-20 bg-[linear-gradient(0deg,rgba(0,0,0,0.15)_50%,transparent_50%)] bg-[length:100%_8%] pointer-events-none"></div>
+            <div className="absolute inset-0 opacity-20 pitch-stripes pointer-events-none"></div>
             <div className="absolute inset-0 border-2 border-white/30 m-4 rounded pointer-events-none"></div>
             <div className="absolute top-0 bottom-0 left-1/2 w-0.5 bg-white/30 transform -translate-x-1/2 pointer-events-none"></div>
             <div className="absolute top-1/2 left-1/2 w-32 h-32 border-2 border-white/30 rounded-full transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
@@ -1024,7 +1038,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
               return (
               <div key={p.id}
                   className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-yellow-400/70 shadow-[0_0_12px_rgba(250,204,21,0.6)]' : 'w-8 h-8 shadow-sm'}`}
-                  style={{ backgroundColor: homeTeam.primaryColor, color: getContrastYIQ(homeTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
+                  style={{ backgroundColor: homeTeam.primaryColor, color: getContrastColor(homeTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
                   {p.squadNumber}
               </div>
             )})}
@@ -1033,7 +1047,7 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
               return (
               <div key={p.id}
                   className={`absolute rounded-full border-2 border-white flex items-center justify-center text-[12px] font-extrabold z-10 will-change-transform transition-[width,height] duration-150 ${hasBall ? 'w-9 h-9 ring-4 ring-yellow-400/70 shadow-[0_0_12px_rgba(250,204,21,0.6)]' : 'w-8 h-8 shadow-sm'}`}
-                  style={{ backgroundColor: awayTeam.primaryColor, color: getContrastYIQ(awayTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
+                  style={{ backgroundColor: awayTeam.primaryColor, color: getContrastColor(awayTeam.primaryColor), left: `${p.x}%`, top: `${p.y}%`, transform: 'translate(-50%, -50%)' }}>
                   {p.squadNumber}
               </div>
             )})}
@@ -1042,10 +1056,10 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
           </div>
 
           {/* Real-time Ratings Sidebar (1/4 Width) */}
-          <div className="flex-1 bg-slate-800 rounded-xl border border-slate-700 shadow-xl overflow-hidden flex flex-col">
-               <div className="p-3 bg-slate-900 border-b border-slate-700 flex items-center gap-2">
-                   <Activity size={16} className="text-indigo-400 animate-pulse"/>
-                   <span className="text-xs font-bold text-white uppercase tracking-wider">Live Ratings</span>
+          <Card padding="none" className="flex-1 overflow-hidden flex flex-col">
+               <div className="p-3 bg-black/20 border-b border-white/10 flex items-center gap-2">
+                   <Activity size={16} className="text-brand-light animate-pulse"/>
+                   <span className="text-xs font-bold text-white uppercase tracking-wider">Player Performances</span>
                </div>
                <div className="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar">
                    {topPerformers.length === 0 ? (
@@ -1055,9 +1069,10 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
                            const team = p.teamId === homeTeam.id ? homeTeam : awayTeam;
                            const ratingVal = parseFloat(p.rating);
                            return (
-                               <div key={p.id} className="bg-slate-700/50 p-2 rounded-lg flex items-center justify-between border-l-2" style={{ borderColor: team.primaryColor }}>
+                               <div key={p.id} className="bg-white/[0.03] p-2 rounded-lg flex items-center justify-between border-l-2" style={{ borderColor: team.primaryColor }}>
                                    <div className="flex items-center gap-2">
                                        <span className="text-slate-500 font-mono text-[10px] w-3">{idx + 1}</span>
+                                       <PlayerAvatar rating={Math.round(ratingVal)} size="sm" />
                                        <div>
                                            <div className="text-xs font-bold text-white leading-none">{p.name}</div>
                                            <div className="text-[10px] text-slate-400">{p.position} • {p.goals > 0 ? `${p.goals}G ` : ''}{p.assists > 0 ? `${p.assists}A` : ''}</div>
@@ -1076,48 +1091,58 @@ export const MatchEngine: React.FC<Props> = ({ match, homeTeam, awayTeam, onMatc
                        })
                    )}
                </div>
-               <div className="p-2 bg-slate-900/50 text-[10px] text-slate-500 text-center">
+               <div className="p-2 bg-black/20 text-[10px] text-slate-500 text-center">
                    Ratings update in real-time
                </div>
-          </div>
+          </Card>
       </div>
 
       {/* Bottom Panel */}
       <div className="shrink-0 h-48 grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="md:col-span-1 bg-slate-800 p-3 rounded-xl border border-slate-700 flex flex-col justify-center">
+        <Card padding="sm" className="md:col-span-1 flex flex-col justify-center">
            <h3 className="text-white font-bold mb-2 text-sm">Match Control</h3>
            <div className="grid grid-cols-2 gap-2">
             {minute < 90 ? (
               <>
-                <button onClick={() => { if (!isPlaying) { setIsPlaying(true); setGameSpeedMultiplier(1); if (gameState.current.phase === 'KICKOFF') gameState.current.phase = 'PLAY'; } else { setIsPlaying(false); } }} className={`flex items-center justify-center gap-2 px-2 py-2 rounded-lg font-semibold transition-colors shadow-lg text-xs ${isPlaying && gameSpeedMultiplier === 1 ? 'bg-indigo-700 ring-2 ring-indigo-400' : 'bg-indigo-600 hover:bg-indigo-700'} text-white col-span-2`}>
+                <Button
+                  size="sm"
+                  className="col-span-2"
+                  variant={isPlaying && gameSpeedMultiplier === 1 ? 'primary' : 'primary'}
+                  onClick={() => { if (!isPlaying) { setIsPlaying(true); setGameSpeedMultiplier(1); if (gameState.current.phase === 'KICKOFF') gameState.current.phase = 'PLAY'; } else { setIsPlaying(false); } }}
+                >
                   {isPlaying && gameSpeedMultiplier === 1 ? <Pause size={14} /> : <Play size={14} />} {isPlaying ? (gameSpeedMultiplier === 1 ? 'Pause Game' : 'Resume Normal (2m)') : 'Play Match (2m)'}
-                </button>
-                <button onClick={() => { setIsPlaying(true); setGameSpeedMultiplier(2); if (gameState.current.phase === 'KICKOFF') gameState.current.phase = 'PLAY'; }} className={`flex items-center justify-center gap-1 px-2 py-2 rounded-lg font-semibold transition-colors shadow-lg text-xs ${isPlaying && gameSpeedMultiplier === 2 ? 'bg-slate-600 ring-2 ring-slate-400' : 'bg-slate-700 hover:bg-slate-600'} text-white`}>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className={isPlaying && gameSpeedMultiplier === 2 ? 'ring-2 ring-brand' : ''}
+                  onClick={() => { setIsPlaying(true); setGameSpeedMultiplier(2); if (gameState.current.phase === 'KICKOFF') gameState.current.phase = 'PLAY'; }}
+                >
                   <FastForward size={14} /> Fast (1m)
-                </button>
-                <button onClick={openSubsModal} className="flex items-center justify-center gap-1 px-2 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold transition-colors shadow-lg text-xs" title="Substitutions"><ArrowLeftRight size={14} /> Subs ({5 - subsUsed})</button>
-                <button onClick={handleSkipToResult} className="flex items-center justify-center gap-1 px-2 py-2 bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg font-semibold transition-colors shadow-lg text-xs col-span-2"><SkipForward size={14} /> Skip to End</button>
+                </Button>
+                <Button size="sm" variant="secondary" onClick={openSubsModal} title="Substitutions"><ArrowLeftRight size={14} /> Subs ({5 - subsUsed})</Button>
+                <Button size="sm" variant="gold" className="col-span-2" onClick={handleSkipToResult}><SkipForward size={14} /> Skip to End</Button>
               </>
             ) : (
               <>
-                <button onClick={() => setShowStatsModal(true)} className="flex items-center justify-center gap-2 px-4 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold transition-colors shadow-lg"><Activity size={16} /> Player Stats</button>
-                <button onClick={handleFinish} className="flex items-center justify-center gap-2 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold transition-colors shadow-lg animate-bounce"><Flag size={16} /> Finish Match</button>
+                <Button variant="primary" onClick={() => setShowStatsModal(true)}><Activity size={16} /> Player Stats</Button>
+                <Button variant="success" className="animate-bounce" onClick={handleFinish}><Flag size={16} /> Finish Match</Button>
               </>
             )}
            </div>
-        </div>
-        <div ref={eventListRef} className="md:col-span-2 bg-slate-800 rounded-xl p-3 border border-slate-700 shadow-lg overflow-y-auto">
-          <h3 className="text-slate-400 text-xs uppercase font-bold mb-2 tracking-wider sticky top-0 bg-slate-800 pb-1">Match Events</h3>
+        </Card>
+        <Card padding="sm" className="md:col-span-2 overflow-y-auto" ref={eventListRef}>
+          <h3 className="text-slate-400 text-xs uppercase font-bold mb-2 tracking-wider sticky top-0 bg-slate-900/80 backdrop-blur pb-1">Match Events</h3>
           <div className="space-y-2">
             {events.length === 0 && <div className="text-center text-slate-500 py-4 italic text-sm">The match is underway...</div>}
             {events.map((event, idx) => (
-              <div key={idx} className="flex items-center gap-3 p-2 bg-slate-700/50 rounded border-l-2 border-emerald-500 text-xs animate-in fade-in slide-in-from-right-2">
+              <div key={idx} className="flex items-center gap-3 p-2 bg-white/[0.03] rounded-lg border-l-2 border-emerald-500 text-xs animate-in fade-in slide-in-from-right-2">
                 <span className="font-mono text-emerald-400 font-bold min-w-[24px] mt-0.5">{event.minute}'</span>
                 <div className="text-white flex flex-wrap items-center gap-1">{event.type === 'GOAL' && <CircleDot size={12} className="text-emerald-400" />}<span className="font-semibold">{event.description}</span>{event.assistId && <span className="text-slate-400 text-[10px] font-normal">(Ast: {getPlayerName(event.assistId)})</span>}</div>
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );
