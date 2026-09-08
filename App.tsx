@@ -13,7 +13,8 @@ import { CalendarModal } from './components/CalendarModal';
 import { Team, Match, GamePhase, SeasonState, NewsItem, Player, TransferStatus, Position, IncomingOffer, TransferRecord, CompetitionType } from './types';
 import { generateSchedule, simulateMatchResult, simulateTransferMarket } from './services/seasonService';
 import { generatePostMatchReport, generateAssistantAdvice } from './services/geminiService';
-import { Trophy, Users, LayoutDashboard, Calendar, ChevronRight, Newspaper, DollarSign, BrainCircuit, Info, CheckCircle, XCircle, User, CalendarDays, Globe, FastForward } from 'lucide-react';
+import { Card, SectionHeader, Badge, Button, Modal, TeamCrest, TableContainer, TableHead, TableBody } from './components/ui';
+import { Trophy, Users, LayoutDashboard, Calendar, ChevronRight, Newspaper, DollarSign, BrainCircuit, Info, CheckCircle, XCircle, CalendarDays, Globe, FastForward } from 'lucide-react';
 
 interface Notification {
     id: string;
@@ -646,147 +647,139 @@ const App: React.FC = () => {
         
         return (
            <div className="h-full overflow-y-auto p-4 md:p-8 custom-scrollbar">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 animate-in fade-in duration-500 max-w-7xl mx-auto">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-in fade-in duration-500 max-w-7xl mx-auto">
                 {/* Left Column: Next Match */}
                 <div className="md:col-span-2 space-y-6">
-                  <div className={`rounded-xl p-6 border shadow-lg relative overflow-hidden group ${isCL ? 'bg-[#001f4d] border-blue-500/50' : 'bg-slate-800 border-slate-700'}`}>
-                    <div className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity ${isCL ? 'bg-gradient-to-r from-blue-900 to-indigo-900' : 'bg-gradient-to-r from-indigo-900/50 to-purple-900/50'}`}></div>
-                    
+                  <Card padding="lg" className={`relative overflow-hidden ${isCL ? 'ring-1 ring-blue-500/40' : ''}`}>
+                    <div className={`absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-20 pointer-events-none ${isCL ? 'bg-blue-500' : 'bg-brand'}`}></div>
                     {isCL && (
-                        <div className="absolute top-0 right-0 p-3 opacity-20">
+                        <div className="absolute top-0 right-0 p-3 opacity-10 pointer-events-none">
                             <Globe size={120} className="text-blue-300" />
                         </div>
                     )}
 
-                    <div className="flex justify-between items-center relative z-10 mb-4">
-                        <div className="flex flex-col">
-                            <h2 className="text-xl font-bold flex items-center gap-2 text-white">
-                                <Calendar className={isCL ? 'text-blue-400' : 'text-indigo-400'} /> 
-                                {hasMatch ? `Matchday - Week ${gameState.currentWeek}` : `Bye Week - Week ${gameState.currentWeek}`}
-                            </h2>
-                            <span className="text-xs text-slate-400 uppercase font-bold tracking-widest mt-1">Season 2025/2026</span>
-                        </div>
-                        <button onClick={() => setShowCalendar(true)} className="bg-white/10 hover:bg-white/20 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors">
-                            <CalendarDays size={14} /> Full Calendar
-                        </button>
-                    </div>
+                    <SectionHeader
+                      className="relative z-10 mb-6"
+                      icon={<Calendar className={isCL ? 'text-blue-400' : 'text-brand-light'} size={20} />}
+                      title={hasMatch ? `Matchday — Week ${gameState.currentWeek}` : `Bye Week — Week ${gameState.currentWeek}`}
+                      subtitle="Season 2025/2026"
+                      action={<Button variant="secondary" size="sm" onClick={() => setShowCalendar(true)}><CalendarDays size={14} /> Full Calendar</Button>}
+                    />
 
-                    {isCL && hasMatch && <div className="inline-block bg-blue-600 text-white text-xs font-bold px-2 py-1 rounded mb-4 relative z-10">CHAMPIONS LEAGUE</div>}
-                    
+                    {isCL && hasMatch && <Badge variant="info" className="mb-4 relative z-10">Champions League</Badge>}
+
                     {hasMatch && nextMatch && opponent ? (
                       <div className="flex flex-col gap-6 relative z-10">
-                         <div className="flex items-center justify-between bg-black/30 p-6 rounded-xl border border-white/5">
-                            <div className="text-center w-1/3">
-                              <div className="text-2xl font-bold text-white mb-1">{userTeam.name}</div>
-                              <div className="text-xs text-slate-400 font-mono">HOME</div>
+                         <div className="flex items-center justify-between bg-black/30 p-6 rounded-2xl border border-white/5">
+                            <div className="flex flex-col items-center gap-3 w-1/3">
+                              <TeamCrest name={userTeam.name} shortName={userTeam.shortName} primaryColor={userTeam.primaryColor} secondaryColor={userTeam.secondaryColor} size="lg" />
+                              <div className="text-center">
+                                <div className="text-base md:text-xl font-bold text-white leading-tight">{userTeam.name}</div>
+                                <div className="text-[10px] text-slate-400 font-mono uppercase tracking-widest">Home</div>
+                              </div>
                             </div>
-                            <div className="text-center font-mono text-3xl font-black text-slate-500 italic">VS</div>
-                            <div className="text-center w-1/3">
-                              <div className="text-2xl font-bold text-white mb-1">{opponent.name}</div>
-                              <div className="text-xs text-slate-400 font-mono">AWAY</div>
+                            <div className="text-center font-mono text-3xl font-black text-slate-600 italic">VS</div>
+                            <div className="flex flex-col items-center gap-3 w-1/3">
+                              <TeamCrest name={opponent.name} shortName={opponent.shortName} primaryColor={opponent.primaryColor} secondaryColor={opponent.secondaryColor} size="lg" />
+                              <div className="text-center">
+                                <div className="text-base md:text-xl font-bold text-white leading-tight">{opponent.name}</div>
+                                <div className="text-[10px] text-slate-400 font-mono uppercase tracking-widest">Away</div>
+                              </div>
                             </div>
                          </div>
-                         
+
                          {loadingAdvice ? (
-                            <div className="text-sm text-indigo-300 animate-pulse flex items-center gap-2">
+                            <div className="text-sm text-brand-light animate-pulse flex items-center gap-2">
                                <BrainCircuit size={16} /> Analysis AI is generating match strategy...
                             </div>
                          ) : preMatchAdvice && (
-                            <div className="bg-indigo-900/30 border border-indigo-500/30 p-4 rounded-lg text-sm text-indigo-200">
-                               <span className="font-bold text-indigo-400">Assistant Report:</span> "{preMatchAdvice}"
+                            <div className="bg-brand/10 border border-brand/30 p-4 rounded-xl text-sm text-brand-light">
+                               <span className="font-bold text-white">Assistant Report:</span> "{preMatchAdvice}"
                             </div>
                          )}
 
-                         <button 
+                         <Button
+                            variant={isCL ? 'secondary' : 'primary'}
+                            size="lg"
+                            fullWidth
                             onClick={() => startMatch(nextMatch)}
                             disabled={loadingAdvice}
-                            className={`w-full py-4 text-white font-bold rounded-xl shadow-lg transition-all transform hover:scale-[1.02] flex items-center justify-center gap-2 ${isCL ? 'bg-blue-600 hover:bg-blue-500' : 'bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500'}`}
+                            className="transform hover:scale-[1.01]"
                          >
-                           {loadingAdvice ? 'Analyzing...' : 'Kick Off'} <ChevronRight />
-                         </button>
+                           {loadingAdvice ? 'Analyzing...' : 'Kick Off'} <ChevronRight size={18} />
+                         </Button>
                       </div>
                     ) : (
                        <div className="flex flex-col items-center justify-center py-8 relative z-10">
                            {!hasMatch && gameState.currentWeek <= 46 ? (
                                <>
                                    <div className="text-slate-300 text-lg mb-4">No match scheduled for your team this week.</div>
-                                   <button onClick={handleSimulateWeek} className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl flex items-center gap-2 shadow-lg transition-colors">
+                                   <Button variant="success" size="lg" onClick={handleSimulateWeek}>
                                        <FastForward size={18} /> Simulate Week {gameState.currentWeek}
-                                   </button>
+                                   </Button>
                                </>
                            ) : (
                                 <div className="text-slate-400 italic">Season Finished. Check Season Summary.</div>
                            )}
                        </div>
                     )}
-                  </div>
+                  </Card>
 
                   {/* Latest News */}
-                  <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg">
-                    <h2 className="text-xl font-bold mb-4 flex items-center gap-2 text-white">
-                      <Newspaper className="text-yellow-400" /> Club News
-                    </h2>
+                  <Card>
+                    <SectionHeader className="mb-4" icon={<Newspaper className="text-gold" size={18} />} title="Club News" />
                     <div className="space-y-4">
                        {gameState.news.length === 0 && <div className="text-slate-500 text-sm">No news yet.</div>}
                        {gameState.news.slice(0, 3).map(item => (
-                          <div key={item.id} className="border-l-2 border-indigo-500 pl-4 py-1">
-                             <div className="text-xs text-indigo-400 font-bold uppercase mb-1">Week {item.week} • {item.source}</div>
+                          <div key={item.id} className="border-l-2 border-brand pl-4 py-1">
+                             <div className="text-xs text-brand-light font-bold uppercase mb-1">Week {item.week} • {item.source}</div>
                              <h3 className="font-bold text-slate-200 mb-1">{item.headline}</h3>
                              <p className="text-sm text-slate-400 leading-relaxed">{item.content}</p>
                           </div>
                        ))}
                     </div>
-                  </div>
+                  </Card>
                 </div>
 
                 {/* Right Column: Mini Table */}
                 <div className="space-y-6">
-                   <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg">
-                      <h2 className="text-lg font-bold mb-4 flex items-center gap-2 text-white">
-                        <Trophy className="text-yellow-500" /> La Liga Standings
-                      </h2>
-                      <div className="overflow-hidden rounded-lg">
-                        <table className="w-full text-sm text-left">
-                           <thead className="bg-slate-700 text-slate-400 text-xs uppercase">
-                             <tr>
-                               <th className="px-3 py-2">Team</th>
-                               <th className="px-3 py-2 text-center">Pts</th>
-                             </tr>
-                           </thead>
-                           <tbody className="divide-y divide-slate-700">
+                   <Card>
+                      <SectionHeader className="mb-4" icon={<Trophy className="text-gold" size={18} />} title="La Liga Standings" />
+                      <TableContainer>
+                        <TableHead columns={[{ label: 'Team' }, { label: 'Pts', align: 'center' }]} />
+                        <TableBody>
                               {[...gameState.teams].filter(t => !t.id.startsWith('e')).sort((a,b) => b.points - a.points).slice(0, 8).map((t, i) => (
-                                 <tr 
-                                    key={t.id} 
+                                 <tr
+                                    key={t.id}
                                     onClick={() => setViewingTeam(t)}
-                                    className={`${t.id === gameState.userTeamId ? 'bg-indigo-900/30' : 'hover:bg-slate-700/50'} cursor-pointer`}
+                                    className={`${t.id === gameState.userTeamId ? 'bg-brand/10' : 'hover:bg-white/5'} cursor-pointer transition-colors`}
                                  >
-                                    <td className="px-3 py-2 font-medium text-slate-300">
+                                    <td className="px-4 py-2.5 font-medium text-slate-300">
                                        <span className="text-slate-500 mr-2 w-4 inline-block">{i + 1}</span>
                                        {t.shortName}
                                     </td>
-                                    <td className="px-3 py-2 text-center font-bold text-white">{t.points}</td>
+                                    <td className="px-4 py-2.5 text-center font-bold text-white">{t.points}</td>
                                  </tr>
                               ))}
-                           </tbody>
-                        </table>
-                      </div>
-                      <button onClick={() => setView(GamePhase.STANDINGS)} className="w-full mt-4 text-xs text-indigo-400 hover:text-indigo-300 font-bold uppercase tracking-wide">
+                        </TableBody>
+                      </TableContainer>
+                      <button onClick={() => setView(GamePhase.STANDINGS)} className="w-full mt-4 text-xs text-brand-light hover:text-white font-bold uppercase tracking-wide transition-colors">
                          View Full Table
                       </button>
-                   </div>
-                   
-                   <div className="bg-gradient-to-br from-emerald-900 to-slate-900 rounded-xl p-6 border border-emerald-800 shadow-lg text-center">
+                   </Card>
+
+                   <Card className="bg-gradient-to-br from-emerald-500/10 to-transparent text-center">
                       <div className="text-xs text-emerald-400 uppercase font-bold mb-1">Current Budget</div>
                       <div className="text-3xl font-black text-white mb-4">€{userTeam.budget}M</div>
-                      <button onClick={() => setView(GamePhase.TRANSFERS)} className="bg-emerald-600 hover:bg-emerald-500 text-white w-full py-2 rounded-lg font-bold text-sm transition-colors flex items-center justify-center gap-2">
+                      <Button variant="success" fullWidth onClick={() => setView(GamePhase.TRANSFERS)}>
                          <DollarSign size={14} /> Scout Players
-                      </button>
+                      </Button>
                       {gameState.incomingOffers.length > 0 && (
-                          <button onClick={() => setView(GamePhase.TRANSFERS)} className="mt-2 bg-indigo-600 hover:bg-indigo-500 text-white w-full py-2 rounded-lg font-bold text-sm transition-colors animate-pulse">
+                          <Button variant="primary" fullWidth className="mt-2 animate-pulse" onClick={() => setView(GamePhase.TRANSFERS)}>
                              Respond to {gameState.incomingOffers.length} Offers
-                          </button>
+                          </Button>
                       )}
-                   </div>
+                   </Card>
                 </div>
               </div>
            </div>
@@ -795,15 +788,15 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen bg-[#0f172a] text-slate-100 font-sans selection:bg-indigo-500 selection:text-white flex flex-col overflow-hidden">
+    <div className="h-screen w-screen text-slate-100 font-sans selection:bg-brand selection:text-white flex flex-col overflow-hidden">
       
       <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
           {notifications.map(note => (
-              <div key={note.id} className={`flex items-center gap-3 px-4 py-3 rounded-lg shadow-xl border animate-in slide-in-from-bottom-5 fade-in duration-300 pointer-events-auto ${note.type === 'success' ? 'bg-emerald-900/90 border-emerald-500 text-white' : note.type === 'error' ? 'bg-red-900/90 border-red-500 text-white' : 'bg-slate-800/90 border-slate-600 text-slate-200'}`}>
-                  {note.type === 'success' && <CheckCircle size={20} className="text-emerald-400" />}
-                  {note.type === 'error' && <XCircle size={20} className="text-red-400" />}
-                  {note.type === 'info' && <Info size={20} className="text-blue-400" />}
-                  <span className="font-semibold text-sm">{note.message}</span>
+              <div key={note.id} className={`glass-panel flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl animate-in slide-in-from-bottom-5 fade-in duration-300 pointer-events-auto ${note.type === 'success' ? 'ring-1 ring-emerald-500/40' : note.type === 'error' ? 'ring-1 ring-red-500/40' : 'ring-1 ring-white/10'}`}>
+                  {note.type === 'success' && <CheckCircle size={20} className="text-emerald-400 shrink-0" />}
+                  {note.type === 'error' && <XCircle size={20} className="text-red-400 shrink-0" />}
+                  {note.type === 'info' && <Info size={20} className="text-brand-light shrink-0" />}
+                  <span className="font-semibold text-sm text-white">{note.message}</span>
               </div>
           ))}
       </div>
@@ -840,18 +833,17 @@ const App: React.FC = () => {
       )}
 
       {negotiatingPlayer && (
-          <div className="absolute inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in" onClick={(e) => e.stopPropagation()}>
-              <div className="bg-slate-900 border border-slate-700 w-full max-w-md rounded-2xl shadow-2xl p-6">
+          <Modal onClose={() => setNegotiatingPlayer(null)} maxWidth="max-w-md" className="p-6">
                   <div className="flex justify-between items-start mb-4">
                       <div>
                         <h3 className="text-xl font-bold text-white mb-1">Negotiate Purchase</h3>
                         <div className="text-slate-400 text-sm">{negotiatingPlayer.name} • {negotiatingPlayer.rating} OVR</div>
                       </div>
-                      <div className="bg-slate-800 px-3 py-1 rounded text-emerald-400 font-mono font-bold">€{negotiatingPlayer.marketValue}M Val</div>
+                      <div className="bg-slate-800 px-3 py-1 rounded-lg text-emerald-400 font-mono font-bold">€{negotiatingPlayer.marketValue}M Val</div>
                   </div>
-                  
+
                   {negotiationMessage && (
-                      <div className={`p-4 rounded-xl mb-6 border ${negotiationStatus === 'REJECTED' ? 'bg-red-900/20 border-red-900 text-red-300' : 'bg-indigo-900/20 border-indigo-900 text-indigo-300'}`}>
+                      <div className={`p-4 rounded-xl mb-6 border ${negotiationStatus === 'REJECTED' ? 'bg-red-900/20 border-red-900 text-red-300' : 'bg-brand/10 border-brand/30 text-brand-light'}`}>
                           <div className="text-xs uppercase font-bold mb-1 opacity-70">Response:</div>
                           <div className="italic">"{negotiationMessage}"</div>
                       </div>
@@ -863,13 +855,13 @@ const App: React.FC = () => {
                               <span>Your Offer</span>
                               <span>€{negotiationOffer}M</span>
                           </div>
-                          <input 
-                            type="range" 
-                            min={1} 
-                            max={Math.floor(userTeam.budget)} 
+                          <input
+                            type="range"
+                            min={1}
+                            max={Math.floor(userTeam.budget)}
                             value={negotiationOffer}
                             onChange={(e) => setNegotiationOffer(Number(e.target.value))}
-                            className="w-full accent-indigo-500 h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer"
+                            className="w-full accent-brand h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer"
                           />
                           <div className="flex justify-between text-xs text-slate-500">
                              <span>Budget: €{userTeam.budget}M</span>
@@ -878,45 +870,41 @@ const App: React.FC = () => {
                   )}
 
                   <div className="flex gap-3">
-                      <button onClick={() => setNegotiatingPlayer(null)} className="flex-1 bg-slate-800 text-slate-300 py-3 rounded-xl font-bold hover:bg-slate-700 transition-colors">
+                      <Button variant="secondary" fullWidth onClick={() => setNegotiatingPlayer(null)}>
                           {negotiationStatus === 'REJECTED' ? 'Close' : 'Cancel'}
-                      </button>
-                      
+                      </Button>
+
                       {negotiationStatus !== 'REJECTED' && (
-                          <button 
-                            onClick={submitNegotiation}
-                            className="flex-1 bg-emerald-600 text-white py-3 rounded-xl font-bold hover:bg-emerald-500 transition-colors flex items-center justify-center gap-2"
-                          >
+                          <Button variant="success" fullWidth onClick={submitNegotiation}>
                             {negotiationStatus === 'COUNTERED' ? 'Accept Counter' : 'Submit Offer'}
-                          </button>
+                          </Button>
                       )}
                   </div>
-              </div>
-          </div>
+          </Modal>
       )}
 
-      <nav className="shrink-0 h-16 bg-slate-900/90 backdrop-blur-md border-b border-white/5 z-40">
+      <nav className="shrink-0 h-20 glass-panel border-0 border-b border-white/10 z-40 relative">
         <div className="max-w-7xl mx-auto px-4 h-full">
-          <div className="flex items-center justify-between h-full">
-            <button 
+          <div className="flex items-center justify-between h-full gap-4">
+            <button
                 onClick={() => setShowManagerProfile(true)}
-                className="flex items-center gap-3 hover:bg-white/5 p-2 rounded-lg transition-colors group"
+                className="flex items-center gap-3 hover:bg-white/5 p-2 rounded-xl transition-colors group shrink-0"
             >
-               <div className="w-8 h-8 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-lg flex items-center justify-center font-bold text-white shadow-lg group-hover:scale-105 transition-transform">
-                   <User size={18} />
-               </div>
-               <div className="text-left leading-none">
+               <TeamCrest name={userTeam.name} shortName={userTeam.shortName} primaryColor={userTeam.primaryColor} secondaryColor={userTeam.secondaryColor} className="group-hover:scale-105 transition-transform" />
+               <div className="text-left leading-none hidden sm:block">
                     <div className="font-bold text-white text-sm">Manager Profile</div>
-                    <div className="text-[10px] text-indigo-400 font-bold uppercase mt-0.5">{userTeam.name}</div>
+                    <div className="text-[10px] text-brand-light font-bold uppercase mt-0.5">{userTeam.name}</div>
                </div>
             </button>
-            <div className="hidden md:flex items-center gap-1">
+            <div className="flex items-center gap-1 overflow-x-auto">
               {[
                 { id: GamePhase.DASHBOARD, label: 'Dashboard', icon: LayoutDashboard },
                 { id: GamePhase.SQUAD, label: 'Squad', icon: Users },
                 { id: GamePhase.TRANSFERS, label: 'Transfers', icon: DollarSign, badge: gameState.incomingOffers.length },
                 { id: GamePhase.STANDINGS, label: 'League', icon: Trophy },
-              ].map((item) => (
+              ].map((item) => {
+                const active = view === item.id && !viewingTeam;
+                return (
                 <button
                   key={item.id}
                   onClick={() => {
@@ -927,17 +915,29 @@ const App: React.FC = () => {
                         setViewingTeam(null);
                     }
                   }}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 relative ${
-                    view === item.id && !viewingTeam
-                      ? 'bg-white/10 text-white shadow-inner' 
+                  className={`px-3 md:px-4 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 relative whitespace-nowrap ${
+                    active
+                      ? 'bg-white/10 text-white'
                       : 'text-slate-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
                   <item.icon size={16} />
-                  {item.label}
+                  <span className="hidden sm:inline">{item.label}</span>
                   {item.badge ? <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] w-4 h-4 flex items-center justify-center rounded-full font-bold">{item.badge}</span> : null}
+                  {active && <span className="absolute -bottom-[9px] left-3 right-3 h-0.5 rounded-full bg-brand shadow-glow" />}
                 </button>
-              ))}
+              )})}
+            </div>
+            <div className="hidden lg:flex items-center gap-4 shrink-0">
+               <div className="text-right leading-none">
+                  <div className="text-[10px] text-slate-500 uppercase font-bold">Week</div>
+                  <div className="text-sm font-bold text-white mt-0.5">{gameState.currentWeek}</div>
+               </div>
+               <div className="w-px h-8 bg-white/10" />
+               <div className="text-right leading-none">
+                  <div className="text-[10px] text-slate-500 uppercase font-bold">Budget</div>
+                  <div className="text-sm font-bold text-emerald-400 mt-0.5">€{userTeam.budget}M</div>
+               </div>
             </div>
           </div>
         </div>
